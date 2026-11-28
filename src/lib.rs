@@ -9,6 +9,10 @@ use crate::crypto::{command_hash, open_release, release_aad, release_keypair};
 
 pub mod crypto;
 
+fn http_client() -> reqwest::Client {
+    reqwest::Client::builder().user_agent("awesome-plugin/0.1").build().unwrap_or_else(|_| reqwest::Client::new())
+}
+
 pub trait RefreshStore: Send + Sync {
     fn load(&self) -> Option<String>;
     fn save(&self, refresh: &str);
@@ -93,7 +97,7 @@ impl Client {
         let refresh = store.load().ok_or_else(|| "run awesome-plugin login".to_string())?;
         let mut client = Self {
             api: api.trim_end_matches('/').to_string(),
-            http: reqwest::Client::new(),
+            http: http_client(),
             access: String::new(),
             refresh,
         };
@@ -161,17 +165,17 @@ impl Client {
 }
 
 pub async fn login(api: &str, client_name: &str, store: &dyn RefreshStore, mut open: impl FnMut(&str), poll_every: Duration) -> Result<(), String> {
-    let http = reqwest::Client::new();
+    let http = http_client();
     let api = api.trim_end_matches('/');
-    let started: Value = http
+    let started_response = http
         .post(format!("{api}/v1/connect/device"))
         .json(&json!({"client_name": client_name}))
         .send()
         .await
-        .map_err(|err| err.to_string())?
-        .json()
-        .await
         .map_err(|err| err.to_string())?;
+    let started_status = started_response.status();
+    let started_text = started_response.text().await.map_err(|err| err.to_string())?;
+    let started: Value = serde_json::from_str(&started_text).map_err(|err| format!("{started_status} {err}: {started_text}"))?;
     let device = started["device_code"].as_str().ok_or("device code missing")?.to_string();
     let uri = started["verification_uri"].as_str().ok_or("verification uri missing")?.to_string();
     open(&uri);
@@ -180,15 +184,15 @@ pub async fn login(api: &str, client_name: &str, store: &dyn RefreshStore, mut o
         if std::time::Instant::now() > deadline {
             return Err("connect timed out".into());
         }
-        let body: Value = http
+        let polled = http
             .post(format!("{api}/v1/connect/token"))
             .json(&json!({"device_code": device}))
             .send()
             .await
-            .map_err(|err| err.to_string())?
-            .json()
-            .await
             .map_err(|err| err.to_string())?;
+        let polled_status = polled.status();
+        let polled_text = polled.text().await.map_err(|err| err.to_string())?;
+        let body: Value = serde_json::from_str(&polled_text).map_err(|err| format!("{polled_status} {err}: {polled_text}"))?;
         if body.get("ok").and_then(|flag| flag.as_bool()) == Some(true) {
             let refresh = body["refresh_token"].as_str().ok_or("refresh token missing")?;
             store.save(refresh);
