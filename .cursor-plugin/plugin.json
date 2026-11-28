@@ -1,0 +1,10 @@
+{
+  "name": "awesome-tools",
+  "displayName": "Awesome",
+  "version": "0.1.0",
+  "description": "Drive, vault, and local secret execution for tools.awe-some.ai.",
+  "author": { "name": "AtomicoLabs" },
+  "license": "Apache-2.0",
+  "keywords": ["awesome", "mcp", "secrets"],
+  "mcpServers": "./mcp.json"
+}

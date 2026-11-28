@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "awesome": {
+      "command": "awesome-plugin",
+      "env": {
+        "AWESOME_API": "https://tools.awe-some.ai"
+      }
+    }
+  }
+}
